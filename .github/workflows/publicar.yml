@@ -1,0 +1,35 @@
+# Une las partes subidas a una rama «carga/vX.Y.Z», comprueba que están completas y publica la versión.
+name: Publicar
+
+on:
+  push:
+    branches: ['carga/**']
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unir y comprobar
+        run: |
+          cd carga
+          for first in *.parte-aa; do cat "${first%aa}"* > "${first%.parte-aa}"; done
+          rm -- *.parte-*
+          sha256sum --check --strict SUMAS
+          rm SUMAS
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAMA: ${{ github.ref_name }}
+        run: |
+          version="${RAMA#carga/}"
+          grep -qx "version: ${version#v}" carga/latest.yml
+          # Como borrador hasta tener todos los archivos: el programa nunca ve una versión a medias.
+          gh release create "$version" --draft --target main --title "Presentador ${version#v}" --notes "Para Windows 10 u 11 de 64 bits. Descarga y abre el archivo .exe. Si Windows avisa de un editor desconocido, pulsa «Más información» y «Ejecutar de todas formas»."
+          gh release upload "$version" carga/*
+          gh release edit "$version" --draft=false --latest
+          git push origin --delete "$RAMA"
